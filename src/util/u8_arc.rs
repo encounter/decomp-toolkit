@@ -1,6 +1,7 @@
 use std::{borrow::Cow, ffi::CStr, mem::size_of};
 
 use anyhow::Result;
+use encoding_rs::SHIFT_JIS;
 use typed_path::Utf8UnixPath;
 use zerocopy::{FromBytes, Immutable, IntoBytes, KnownLayout, big_endian::U32};
 
@@ -124,6 +125,8 @@ impl<'a> U8View<'a> {
     pub fn iter(&self) -> U8Iter<'_> { U8Iter { inner: self, idx: 1 } }
 
     /// Get the name of a node.
+    ///
+    /// Names are stored as Shift-JIS. Invalid sequences are replaced with U+FFFD.
     pub fn get_name(&self, node: U8Node) -> Result<Cow<'_, str>, String> {
         let name_buf = self.string_table.get(node.name_offset() as usize..).ok_or_else(|| {
             format!(
@@ -135,7 +138,8 @@ impl<'a> U8View<'a> {
         let c_string = CStr::from_bytes_until_nul(name_buf).map_err(|_| {
             format!("U8: name at offset {} not null-terminated", node.name_offset())
         })?;
-        Ok(c_string.to_string_lossy())
+        let (name, _) = SHIFT_JIS.decode_without_bom_handling(c_string.to_bytes());
+        Ok(name)
     }
 
     /// Finds a particular file or directory by path.
